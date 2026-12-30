@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
-from xva_engine import SwapXVASpec, compute_swap_xva, generate_html_report
+from xva_engine import SwapXVASpec, compute_swap_xva, generate_html_report, generate_xva_desk_memo
+from xva_engine.cli import main as cli_main
 
 
 class TestXVAEngine(unittest.TestCase):
@@ -46,6 +49,30 @@ class TestXVAEngine(unittest.TestCase):
             self.assertTrue(out.exists())
             self.assertIn("<svg", doc)
             self.assertIn("Counterparty Credit Risk", doc)
+
+    def test_lm_studio_xva_memo_live_mock(self) -> None:
+        res = compute_swap_xva(SwapXVASpec(), n_paths=200, seed=7)
+        fake = MagicMock()
+        fake.__enter__.return_value = fake
+        fake.read.return_value = json.dumps(
+            {"model": "qwen2.5-14b-instruct", "choices": [{"message": {"content": "Require daily CSA collateral to cut PFE."}}]}
+        ).encode("utf-8")
+        with patch("urllib.request.urlopen", return_value=fake):
+            memo = generate_xva_desk_memo(res)
+        self.assertEqual(memo.source, "lm_studio")
+        self.assertIn("CSA collateral", memo.memo)
+
+    def test_lm_studio_xva_memo_offline_fallback(self) -> None:
+        res = compute_swap_xva(SwapXVASpec(), n_paths=200, seed=7)
+        with patch("urllib.request.urlopen", side_effect=OSError("offline")):
+            memo = generate_xva_desk_memo(res, base_url="http://127.0.0.1:9/v1")
+        self.assertEqual(memo.source, "offline_fallback")
+        self.assertIn("Counterparty Credit Risk", memo.memo)
+
+    def test_cli_with_lm_studio_flag(self) -> None:
+        with patch("urllib.request.urlopen", side_effect=OSError("offline")):
+            rc = cli_main(["--paths", "150", "--lm-studio"])
+        self.assertEqual(rc, 0)
 
 
 if __name__ == "__main__":
