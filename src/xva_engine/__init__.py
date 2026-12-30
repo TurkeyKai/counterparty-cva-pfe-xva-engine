@@ -5,11 +5,14 @@ from .engine import (
     XVAResult,
     compute_swap_xva,
 )
+from .lm_studio import XVADeskMemo, generate_xva_desk_memo
 from .report import generate_html_report
 
 __all__ = [
     "SwapXVASpec",
     "XVAResult",
     "compute_swap_xva",
+    "XVADeskMemo",
+    "generate_xva_desk_memo",
     "generate_html_report",
 ]
